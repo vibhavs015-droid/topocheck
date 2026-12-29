@@ -1,0 +1,37 @@
+name: Feature Request
+description: Suggest a new check, integration, or developer-experience improvement.
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `topocheck` is strictly read-only, key-names-only, and zero-network. Requests that require mutating files, printing secret values, or dialing remote hosts are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What local development workflow is failing or unclear today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you want and any new finding code or CLI flag.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or simpler approaches you have tried.
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project constraints
+      options:
+        - label: This request keeps topocheck read-only (no file, worktree, process, or container mutations).
+        - label: This request keeps secret values out of memory structs, logs, and output.
+        - label: This request requires no network access or remote Docker dials.

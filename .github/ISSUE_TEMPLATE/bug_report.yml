@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report incorrect findings, a crash, or a regression in topocheck.
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do not include real credentials, tokens, or `.env` values. `topocheck` output only contains key names, but please redact anything sensitive before posting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: Minimal repository layout, Compose file, and commands to reproduce.
+      placeholder: |
+        1. Create a worktree with ...
+        2. Run `topocheck --json --dir .`
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Relevant output (compact JSON or `--brief`) and exit code.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: topocheck version
+      description: Output of `topocheck version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and architecture
+      placeholder: e.g. linux/amd64, macOS arm64, Windows amd64
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation method
+      options:
+        - go install
+        - npm (@topocheck/cli)
+        - Homebrew Cask
+        - Release archive
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: docker
+    attributes:
+      label: Docker / Compose environment
+      placeholder: e.g. Docker Engine 29.x with Compose v5, Docker Desktop, rootless, or none

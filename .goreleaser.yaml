@@ -1,0 +1,65 @@
+version: 2
+
+project_name: topocheck
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: topocheck
+    main: ./cmd/topocheck
+    binary: topocheck
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: topocheck
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE*
+      - README*
+      - skills/topocheck/SKILL.md
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+release:
+  prerelease: auto
+
+homebrew_casks:
+  - name: topocheck
+    repository:
+      owner: vibhavs015-droid
+      name: homebrew-tap
+      branch: main
+      token: '{{ index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}'
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
+    homepage: "https://github.com/vibhavs015-droid/topocheck"
+    description: "Read-only local developer topology checker for env, Compose, mounts, ports, and Git worktrees"
+    license: "MIT"
+    binaries:
+      - topocheck

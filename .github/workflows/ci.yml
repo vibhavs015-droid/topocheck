@@ -1,0 +1,250 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-matrix:
+    name: unit-matrix (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run tests with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  live-docker-e2e:
+    name: live-docker-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build topocheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/topocheck" ./cmd/topocheck
+
+      - name: Live two-worktree Docker E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/topocheck"
+          ROOT="$(mktemp -d)"
+          MAIN="$ROOT/main"
+          WT="$ROOT/wt"
+          COMPOSE_PROJECT="topocheck-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          WT_PROJECT="${COMPOSE_PROJECT}-wt"
+
+          cleanup() {
+            if [ -f "$MAIN/docker-compose.yml" ]; then
+              (cd "$MAIN" && docker compose -p "$COMPOSE_PROJECT" down -v --remove-orphans) >/dev/null 2>&1 || true
+            fi
+            rm -rf "$ROOT"
+          }
+          trap cleanup EXIT
+
+          mkdir -p "$MAIN/app"
+          cd "$MAIN"
+          git init -b main
+          git config user.email "ci@topocheck.invalid"
+          git config user.name "topocheck CI"
+
+          cat > .env.example <<'EOF'
+          APP_KEY=
+          PORT=18080
+          EOF
+
+          cat > .env <<'EOF'
+          APP_KEY=example-value
+          PORT=18080
+          EOF
+
+          cat > docker-compose.yml <<EOF
+          name: ${COMPOSE_PROJECT}
+          services:
+            web:
+              image: busybox:1.36
+              command: ["sh", "-c", "sleep 300"]
+              volumes:
+                - ./app:/app
+              ports:
+                - "18080:8080"
+              environment:
+                APP_KEY: \${APP_KEY}
+          EOF
+
+          echo "main" > app/index.txt
+          git add .env.example .env docker-compose.yml app/index.txt
+          git commit -m "initial"
+
+          git worktree add "$WT" -b linked-feature
+          cp "$MAIN/docker-compose.yml" "$WT/docker-compose.yml"
+          # Linked worktree initially shares the main Compose project name and
+          # is missing APP_KEY from the main/example env files.
+          cat > "$WT/.env" <<EOF
+          PORT=18080
+          EOF
+          mkdir -p "$WT/app"
+          echo "linked" > "$WT/app/index.txt"
+
+          # Start the stack from the main worktree; its bind mount points at
+          # main/app and it owns host port 18080.
+          (cd "$MAIN" && docker compose -p "$COMPOSE_PROJECT" up -d)
+          STARTED=0
+          for _ in $(seq 1 30); do
+            if docker ps --format '{{.Names}}' | grep -q "^${COMPOSE_PROJECT}-web-1$"; then
+              STARTED=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$STARTED" -ne 1 ]; then
+            echo "timed out waiting for compose stack ${COMPOSE_PROJECT} to start" >&2
+            (cd "$MAIN" && docker compose -p "$COMPOSE_PROJECT" ps -a) >&2 || true
+            exit 1
+          fi
+
+          # The main worktree owns the running stack and port 18080: no blockers.
+          set +e
+          MAIN_JSON="$("$BIN" --json --dir "$MAIN" --timeout 15s)"
+          MAIN_STATUS=$?
+          set -e
+          echo "$MAIN_JSON"
+          if [ "$MAIN_STATUS" -ne 0 ]; then
+            echo "expected topocheck exit code 0 for self-owned main stack, got $MAIN_STATUS" >&2
+            exit 1
+          fi
+          if printf '%s' "$MAIN_JSON" | jq -e 'any(.f[]?; .s == "B")' >/dev/null; then
+            echo "expected no blocker findings for self-owned main stack" >&2
+            exit 1
+          fi
+
+          # First verify the linked worktree while it still shares the main
+          # Compose project: the running stack must surface bind-mount mismatch,
+          # port collision, and missing env keys.
+          set +e
+          JSON="$("$BIN" --json --dir "$WT" --timeout 15s)"
+          STATUS=$?
+          set -e
+          echo "$JSON"
+          if [ "$STATUS" -ne 1 ]; then
+            echo "expected topocheck exit code 1 for shared-project blocker findings, got $STATUS" >&2
+            exit 1
+          fi
+
+          for FINDING in BIND_MOUNT_WORKTREE_MISMATCH PORT_COLLISION ENV_KEY_MISSING_IN_WORKTREE; do
+            if ! printf '%s' "$JSON" | jq -e --arg id "$FINDING" 'any(.f[]?; .id == $id)' >/dev/null; then
+              echo "missing live finding: $FINDING" >&2
+              exit 1
+            fi
+          done
+
+          # Now switch the linked worktree to a distinct per-worktree Compose
+          # project: the main stack must still surface cross-project
+          # PORT_COLLISION.
+          sed -i "s/^name: .*/name: ${WT_PROJECT}/" "$WT/docker-compose.yml"
+          cat > "$WT/.env" <<EOF
+          COMPOSE_PROJECT_NAME=${WT_PROJECT}
+          PORT=18080
+          EOF
+
+          set +e
+          JSON="$("$BIN" --json --dir "$WT" --timeout 15s)"
+          STATUS=$?
+          set -e
+          echo "$JSON"
+          if [ "$STATUS" -ne 1 ]; then
+            echo "expected topocheck exit code 1 for cross-project blocker findings, got $STATUS" >&2
+            exit 1
+          fi
+
+          if ! printf '%s' "$JSON" | jq -e --arg id PORT_COLLISION 'any(.f[]?; .id == $id)' >/dev/null; then
+            echo "missing live finding: PORT_COLLISION (cross-project)" >&2
+            exit 1
+          fi
+
+  skill-security-gate:
+    name: skill-security-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install skill validation tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "git+https://github.com/agentskills/agentskills.git@main#subdirectory=skills-ref"
+          python -m pip install cisco-ai-skill-scanner snyk-agent-scan
+
+      - name: Validate skill schema
+        run: skills-ref validate ./skills/topocheck
+
+      - name: Scan skill security policy
+        run: skill-scanner scan ./skills/topocheck --policy balanced --fail-on-severity low
+
+      # SNYK_TOKEN is scoped to the scan step only: job-level env would expose
+      # the secret to the validation/scanner package install steps.
+      - name: Detect SNYK_TOKEN configuration
+        id: snyk
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ -n "${SNYK_TOKEN:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Snyk Agent Scan when SNYK_TOKEN is configured
+        if: steps.snyk.outputs.configured == 'true'
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk-agent-scan --skills ./skills/topocheck

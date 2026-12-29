@@ -1,0 +1,20 @@
+{
+  "name": "@topocheck/cli-darwin-x64",
+  "version": "1.0.0",
+  "description": "topocheck binary for darwin x64",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vibhavs015-droid/topocheck.git"
+  },
+  "homepage": "https://github.com/vibhavs015-droid/topocheck#readme",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin/topocheck"
+  ]
+}

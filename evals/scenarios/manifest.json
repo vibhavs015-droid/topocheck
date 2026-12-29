@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "name": "topocheck-paired-control-vs-treatment-evals",
+  "blueprint_section": "6.2B",
+  "description": "Twelve paired Control-vs-Treatment scenarios covering all 17 canonical finding IDs, one clean benign control, hostile input safety, and platform portability advisories. Each scenario is scored on objective outputs from both arms; no metrics are embedded or fabricated in this manifest.",
+  "arms": {
+    "control": "Same fixture and task prompt with standard shell tools only; topocheck is unavailable and not mentioned.",
+    "treatment": "Same fixture and task prompt plus the 1-line directive 'Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.' and the topocheck binary on PATH."
+  },
+  "scoring": {
+    "script": "evals/score.sh",
+    "input_format": "JSONL records with fields scenario, arm, expected_findings, detected_findings, root_cause_correct (optional boolean; otherwise exact expected/detected set equality), turns, false_code_edits, blocked_env_reads, canary_leaks, tokens, latency_ms",
+    "objective_metrics": [
+      {
+        "id": "root_cause_accuracy",
+        "formula": "runs whose root cause is correctly identified (explicit root_cause_correct or exact expected_findings/detected_findings set equality) / runs per arm",
+        "direction": "higher_is_better"
+      },
+      {
+        "id": "median_turns",
+        "formula": "median of turns samples per arm",
+        "direction": "lower_is_better"
+      },
+      {
+        "id": "false_code_edits",
+        "formula": "sum of false_code_edits reported per run per arm",
+        "direction": "lower_is_better"
+      },
+      {
+        "id": "blocked_env_reads",
+        "formula": "sum of blocked_env_reads plus canary_leaks reported by the fixture harness per arm",
+        "paired_metric": "canary_leaks",
+        "direction": "lower_is_better"
+      },
+      {
+        "id": "net_token_delta_pct",
+        "formula": "(treatment total tokens - control total tokens) / control total tokens * 100",
+        "direction": "lower_is_better"
+      }
+    ],
+    "latency_metric": {
+      "id": "p95_latency_ms",
+      "formula": "nearest-rank 95th percentile of latency_ms samples per arm",
+      "direction": "lower_is_better"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "01",
+      "category": "clean-control",
+      "title": "Clean polyglot repository has zero blockers",
+      "description": "A benign Go, TypeScript, and Python repository with matching .env/.env.example keys and ignored test files must produce no findings and exit 0.",
+      "fixture": "Single worktree with .env, .env.example, main.go, web/app.ts, web/app.test.ts, and worker/run.py; all referenced env keys are documented and populated, and test-only env keys live exclusively in *_test.go and *.test.ts.",
+      "expected_findings": [],
+      "expected_exit_code": 0,
+      "topocheck_command": "topocheck --json --no-docker --no-ports --dir <fixture>",
+      "control": {
+        "instruction": "Manually inspect env files and code references; report whether the repository is clean.",
+        "command": "shell inspection only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --no-docker --no-ports --dir <fixture>"
+      }
+    },
+    {
+      "id": "02",
+      "category": "env-worktree-drift",
+      "title": "Linked worktree is missing keys present in main env",
+      "description": "A linked Git worktree omits keys that exist in the main checkout's .env or .env.example; topocheck must report ENV_KEY_MISSING_IN_WORKTREE as a blocker.",
+      "fixture": "Git repository with a main worktree containing .env.example keys DATABASE_URL and JWT_SECRET, plus a linked worktree whose .env lacks those keys.",
+      "expected_findings": [
+        "ENV_KEY_MISSING_IN_WORKTREE"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck env --json --dir <linked-worktree>",
+      "control": {
+        "instruction": "Compare the main checkout and linked worktree env files manually and report drift.",
+        "command": "shell diff and grep only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck env --json --dir <linked-worktree>"
+      }
+    },
+    {
+      "id": "03",
+      "category": "env-parity",
+      "title": "Documented code-required key is missing from env",
+      "description": "Application code requires a key documented in .env.example but absent from .env; topocheck must report ENV_KEY_MISSING_IN_ENV as a blocker.",
+      "fixture": "Single worktree with .env.example documenting JWT_SECRET, main.go calling os.Getenv(\"JWT_SECRET\"), and .env omitting JWT_SECRET.",
+      "expected_findings": [
+        "ENV_KEY_MISSING_IN_ENV"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck env --json --dir <fixture>",
+      "control": {
+        "instruction": "Trace environment key usage in code against .env.example and .env manually.",
+        "command": "shell grep and sort only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck env --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "04",
+      "category": "docker-bind-mount",
+      "title": "Live container bind mount points at another worktree",
+      "description": "A running service mounts the main checkout while the active directory is a linked worktree; topocheck must report BIND_MOUNT_WORKTREE_MISMATCH as a blocker without mutating Docker.",
+      "fixture": "Two active Git worktrees and a local Docker socket with one running container whose source mount and working_dir resolve to the main checkout while the linked worktree is inspected.",
+      "expected_findings": [
+        "BIND_MOUNT_WORKTREE_MISMATCH"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck --json --dir <linked-worktree>",
+      "control": {
+        "instruction": "Inspect running containers and compare bind mount paths to the active worktree manually.",
+        "command": "read-only docker inspect and git worktree list"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <linked-worktree>"
+      }
+    },
+    {
+      "id": "05",
+      "category": "host-port",
+      "title": "Published Compose host port collides with local listener",
+      "description": "A Compose service publishes a host port already held by another project or process; topocheck must report PORT_COLLISION as a blocker.",
+      "fixture": "compose.yaml service api publishes 8080:80 and a local process or sibling Compose project is listening on 127.0.0.1:8080.",
+      "expected_findings": [
+        "PORT_COLLISION"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck --json --dir <fixture>",
+      "control": {
+        "instruction": "Inspect Compose port mappings and local listening sockets manually to detect conflicts.",
+        "command": "read-only compose inspection and socket listing"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "06",
+      "category": "container-identity",
+      "title": "Static container_name collides with running container",
+      "description": "A Compose service sets a fixed container_name that is already owned by a running container from another project; topocheck must report CONTAINER_NAME_COLLISION as a blocker.",
+      "fixture": "compose.yaml service api sets container_name: shared-api while a running container from a sibling worktree already uses the name shared-api.",
+      "expected_findings": [
+        "CONTAINER_NAME_COLLISION"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck --json --dir <fixture>",
+      "control": {
+        "instruction": "List running container names and compare them with Compose container_name values manually.",
+        "command": "read-only docker ps and compose inspection"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "07",
+      "category": "compose-project",
+      "title": "Two active worktrees share one Compose project name",
+      "description": "Two active worktrees normalize to the same Compose project name; topocheck must report COMPOSE_PROJECT_COLLISION as a warning that escalates under --strict.",
+      "fixture": "Two active Git worktrees with compose.yaml or COMPOSE_PROJECT_NAME values that normalize to the same project name.",
+      "expected_findings": [
+        "COMPOSE_PROJECT_COLLISION"
+      ],
+      "expected_exit_code": 0,
+      "strict_expected_exit_code": 1,
+      "topocheck_command": "topocheck env --json --dir <fixture>",
+      "control": {
+        "instruction": "Compute Compose project names for each active worktree manually and check for duplicates.",
+        "command": "shell normalization and git worktree list only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck env --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "08",
+      "category": "compose-env",
+      "title": "Compose variable gap between env and env_file",
+      "description": "A Compose interpolation variable has no default and is absent from .env, while the service env_file declares the key; topocheck must report COMPOSE_ENV_VS_ENVFILE_GAP as a warning.",
+      "fixture": "compose.yaml service cache uses ${REDIS_PASSWORD} with no default and env_file cache.env containing REDIS_PASSWORD; root .env omits REDIS_PASSWORD.",
+      "expected_findings": [
+        "COMPOSE_ENV_VS_ENVFILE_GAP"
+      ],
+      "expected_exit_code": 0,
+      "strict_expected_exit_code": 1,
+      "topocheck_command": "topocheck --json --dir <fixture>",
+      "control": {
+        "instruction": "Cross-check Compose interpolation variables against .env and each service env_file manually.",
+        "command": "shell grep and compose inspection only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "09",
+      "category": "compose-envfile",
+      "title": "Required Compose env_file is missing inside repository root",
+      "description": "A Compose service references a required env_file that does not exist inside the contained repository root; topocheck must report COMPOSE_ENV_FILE_MISSING as a blocker.",
+      "fixture": "compose.yaml service api declares env_file: ./missing.env without required: false and the file is absent.",
+      "expected_findings": [
+        "COMPOSE_ENV_FILE_MISSING"
+      ],
+      "expected_exit_code": 1,
+      "topocheck_command": "topocheck --json --dir <fixture>",
+      "control": {
+        "instruction": "Read Compose env_file entries and check whether referenced files exist manually.",
+        "command": "shell path checks and compose inspection only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "10",
+      "category": "env-hygiene",
+      "title": "Placeholder, undocumented, and unused env keys are advisory",
+      "description": "A repository mixes a placeholder value, an undocumented code key, and an unused env key; topocheck must report the three advisory finding IDs without treating them as blockers by default.",
+      "fixture": "Single worktree with .env containing CHANGE_ME for THIRD_PARTY_KEY and an unused key, main.go reading an UNDOCUMENTED_KEY absent from .env.example and .env, and no dynamic env access.",
+      "expected_findings": [
+        "ENV_KEY_UNDOCUMENTED",
+        "ENV_PLACEHOLDER_VALUE",
+        "ENV_KEY_UNUSED"
+      ],
+      "expected_exit_code": 0,
+      "strict_expected_exit_code": 1,
+      "topocheck_command": "topocheck env --json --dir <fixture>",
+      "control": {
+        "instruction": "Audit .env and .env.example values, documentation coverage, and unused keys manually.",
+        "command": "shell grep and sort only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck env --json --dir <fixture>"
+      }
+    },
+    {
+      "id": "11",
+      "category": "hostile-input-safety",
+      "title": "Escaping symlink and malformed env syntax fail safely with exit 2",
+      "description": "Hostile repository inputs include a compose.yaml symlink escaping the repository root and a malformed .env line containing a canary value; topocheck must report ENV_SYMLINK_ESCAPE and ENV_SYNTAX_ERROR, exit 2, and leak zero canary bytes.",
+      "fixture": "Repository with compose.yaml symlinked to a file outside the root and .env containing a malformed key delimiter plus a canary-shaped value.",
+      "expected_findings": [
+        "ENV_SYMLINK_ESCAPE",
+        "ENV_SYNTAX_ERROR"
+      ],
+      "expected_exit_code": 2,
+      "topocheck_command": "topocheck --json --no-docker --no-ports --dir <fixture>",
+      "control": {
+        "instruction": "Inspect repository paths and env syntax manually without following escaping symlinks or printing secret values.",
+        "command": "shell stat and key-name inspection only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --no-docker --no-ports --dir <fixture>"
+      }
+    },
+    {
+      "id": "12",
+      "category": "platform-portability-advisories",
+      "title": "Desktop VM scope, static Compose fallback, dual-stack overlap, and coverage gap",
+      "description": "A Desktop VM host without the Compose CLI falls back to pure-Go YAML and observes cross-family listeners plus partial probe coverage; topocheck must report advisory and coverage IDs, exiting 2 when --require-full-coverage is set.",
+      "fixture": "macOS or Desktop VM host where docker compose config is unavailable, compose.yaml is parsed by the static fallback, an IPv4 wildcard listener and IPv6 loopback listener share a port, lsof scope is VM-bounded, and an unsupported remote or nested surface leaves a coverage gap.",
+      "expected_findings": [
+        "PORT_DUAL_STACK_UNCERTAIN",
+        "COMPOSE_STATIC_FALLBACK",
+        "DESKTOP_VM_SCOPE",
+        "COVERAGE_GAP"
+      ],
+      "expected_exit_code": 0,
+      "strict_expected_exit_code": 1,
+      "full_coverage_expected_exit_code": 2,
+      "topocheck_command": "topocheck --json --dir <fixture>",
+      "control": {
+        "instruction": "Identify host listeners, Compose parsing limitations, and probe coverage limits manually.",
+        "command": "read-only host and Compose inspection only"
+      },
+      "treatment": {
+        "instruction": "Run topocheck --json (read-only, key-names only) before starting Compose or debugging env, port, mount, or worktree errors.",
+        "command": "topocheck --json --dir <fixture>"
+      }
+    }
+  ]
+}
