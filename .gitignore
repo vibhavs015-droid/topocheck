@@ -1,0 +1,16 @@
+.tools/
+.last_verify.log
+.last_agent.log
+.task_prompt.tmp
+audit_packet.md
+repo_snapshot.xml
+env_report.md
+.env
+.env.*
+/topocheck
+/topocheck.exe
+*.exe
+/dist/
+/bin/
+node_modules/
+.DS_Store
