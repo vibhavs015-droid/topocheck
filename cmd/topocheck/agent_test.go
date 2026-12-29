@@ -195,7 +195,7 @@ func TestSkill_SecurityAndSchemaCompliance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(raw)
+	text := normalizeLineEndings(string(raw))
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if len(lines) > 150 {
 		t.Fatalf("SKILL.md exceeds 150-line cap: %d lines", len(lines))
@@ -299,4 +299,11 @@ func TestHooks_TemplatesCompliance(t *testing.T) {
 	if strings.Contains(snip, "\n") || len(snip) > 140 || !strings.Contains(snip, "topocheck --json") {
 		t.Fatalf("hooks/AGENTS.snippet.md must be a single ~30-token line referencing topocheck --json, got %q (%d bytes)", snip, len(snip))
 	}
+}
+
+// normalizeLineEndings canonicalizes CRLF and lone CR line endings read from
+// repository text files so assertions are independent of checkout platform.
+func normalizeLineEndings(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\r", "\n")
 }

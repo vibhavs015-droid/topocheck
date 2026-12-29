@@ -44,7 +44,7 @@ npm install --global @topocheck/cli
 
 ### `go install`
 
-Requires Go 1.25.12+ (Go 1.26.5+ / 1.27.x recommended) with `CGO_ENABLED=0` supported:
+Requires Go 1.27.5+ (CVE-2026-39822-safe and govulncheck-clean) with `CGO_ENABLED=0` supported:
 
 ```sh
 go install github.com/vibhavs015-droid/topocheck/cmd/topocheck@v1.0.0

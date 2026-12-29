@@ -273,7 +273,7 @@ func TestSkill_Blueprint41ExactSectionsAndHygiene(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(raw)
+	text := normalizeLineEndings(string(raw))
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if len(lines) > 80 {
 		t.Fatalf("SKILL.md should match Blueprint ~64-line compact skill (<=80 lines), got %d lines", len(lines))

@@ -4,7 +4,7 @@ Thanks for helping improve `topocheck`. The project is a small, dependency-light
 
 ## Prerequisites
 
-- Go 1.26.5 or newer (`go version`)
+- Go 1.27.5 or newer (`go version`)
 - Git (for worktree and repository tests)
 - Docker Engine with `docker compose` only if you want to exercise live-container checks; unit tests do not require it
 - Node.js 18+ only when touching `npm/cli/bin/topocheck.js`

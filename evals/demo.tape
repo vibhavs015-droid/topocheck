@@ -44,6 +44,7 @@ Sleep 5s
 
 Sleep 4s
 
+Hide
 Type "tmux kill-session -t topocheck-demo"
 Enter
 Sleep 1s

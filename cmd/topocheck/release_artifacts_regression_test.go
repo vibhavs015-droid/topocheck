@@ -124,7 +124,7 @@ func TestReleaseAudit_EvalsDemoAndNpm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tape := string(tapeRaw)
+	tape := normalizeLineEndings(string(tapeRaw))
 	showIdx := strings.Index(tape, "\nShow\n")
 	replayIdx := strings.Index(tape, "replay-without.sh")
 	if showIdx < 0 || replayIdx < 0 || replayIdx < showIdx {
@@ -152,7 +152,7 @@ func TestReleaseAudit_HomebrewTapTokenSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read .goreleaser.yaml: %v", err)
 	}
-	gr := string(grRaw)
+	gr := normalizeLineEndings(string(grRaw))
 	const tokenLookup = `index .Env "HOMEBREW_TAP_GITHUB_TOKEN"`
 	if !strings.Contains(gr, "HOMEBREW_TAP_GITHUB_TOKEN") {
 		t.Fatal(".goreleaser.yaml must reference HOMEBREW_TAP_GITHUB_TOKEN")
@@ -188,7 +188,7 @@ func TestReleaseAudit_HomebrewTapTokenSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read release.yml: %v", err)
 	}
-	rel := string(relRaw)
+	rel := normalizeLineEndings(string(relRaw))
 	start := strings.Index(rel, "Run GoReleaser v2")
 	end := strings.Index(rel, "Attest build provenance")
 	if start < 0 || end < 0 || end <= start {
