@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "topocheck hook copilot",
+        "powershell": "topocheck.exe hook copilot",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

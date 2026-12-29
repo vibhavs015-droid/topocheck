@@ -1,0 +1,5 @@
+mcp_servers:
+  topocheck:
+    command: "topocheck"
+    args: ["mcp"]
+    timeout: 15
