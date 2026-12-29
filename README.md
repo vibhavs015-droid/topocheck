@@ -21,18 +21,55 @@ Run `topocheck --json` (read-only, key-names only) before starting Compose or de
 
 ## Install
 
-### Homebrew Cask (macOS and Linux)
+### Live now
 
-Releases are published as a GoReleaser v2 Homebrew Cask in the `vibhavs015-droid/homebrew-tap` repository:
+#### `go install`
+
+Requires Go 1.27.5+ (CVE-2026-39822-safe and govulncheck-clean) with `CGO_ENABLED=0` supported:
+
+```sh
+go install github.com/vibhavs015-droid/topocheck/cmd/topocheck@v1.0.0
+topocheck version
+```
+
+`go install` builds populate the version from Go module build metadata (`runtime/debug.ReadBuildInfo()`), falling back to `dev` for untagged local builds.
+
+#### Prebuilt archives, checksums, and provenance
+
+Tagged releases (`v*`) build six `CGO_ENABLED=0 -trimpath` static binaries for `linux`, `darwin`, and `windows` on `amd64` and `arm64` via GoReleaser v2 and attach GitHub build-provenance attestations. Archives include `LICENSE`, `README.md`, and `skills/topocheck/SKILL.md`.
+
+Every release publishes a `SHA256SUMS` file containing SHA-256 checksums for all archives. Download the archive for your OS/architecture and `SHA256SUMS` from the same GitHub release (`https://github.com/vibhavs015-droid/topocheck/releases/latest`), then verify before extracting:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+# macOS: shasum -a 256 -c SHA256SUMS
+# Windows (PowerShell): Get-FileHash topocheck_*_windows_amd64.zip -Algorithm SHA256
+```
+
+Verify the GitHub build-provenance attestation for the downloaded archive:
+
+```sh
+gh attestation verify topocheck_*_linux_amd64.tar.gz --repo vibhavs015-droid/topocheck
+```
+
+Only trust checksums obtained from the same provenance-attested GitHub release. The binaries perform zero update checks and zero telemetry.
+
+### Pending publication
+
+These channels are configured in `.goreleaser.yaml` and `npm/` but are **not yet published** to their registries; avoid these commands until publication so you do not hit unexpected 404s.
+
+#### Homebrew Cask (macOS and Linux) — pending tap publication
+
+Releases will be published as a GoReleaser v2 Homebrew Cask in the `vibhavs015-droid/homebrew-tap` repository (`vibhavs015-droid/tap`):
 
 ```sh
 brew tap vibhavs015-droid/tap
 brew install --cask topocheck
 ```
 
-Upgrade with `brew upgrade --cask topocheck`.
+Upgrade with `brew upgrade --cask topocheck` once the tap is live.
 
-### npm (`npx @topocheck/cli`)
+#### npm (`npx @topocheck/cli`) — pending npm publication
 
 The zero-postinstall npm wrapper ships six optional platform packages (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`, `win32-x64`, `win32-arm64`) with no install scripts and no network code:
 
@@ -42,29 +79,6 @@ npx @topocheck/cli --json
 npm install --global @topocheck/cli
 ```
 
-### `go install`
-
-Requires Go 1.27.5+ (CVE-2026-39822-safe and govulncheck-clean) with `CGO_ENABLED=0` supported:
-
-```sh
-go install github.com/vibhavs015-droid/topocheck/cmd/topocheck@v1.0.0
-topocheck version
-```
-
-### Prebuilt archives and release checksums
-
-Tagged releases (`v*`) build six `CGO_ENABLED=0 -trimpath` static binaries for `linux`, `darwin`, and `windows` on `amd64` and `arm64` via GoReleaser v2 and attach GitHub build-provenance attestations. Archives include `LICENSE`, `README.md`, and `skills/topocheck/SKILL.md`.
-
-Every release publishes a `SHA256SUMS` file containing SHA-256 checksums for all archives. Download the archive for your OS/architecture and `SHA256SUMS` from the same GitHub release, then verify before extracting:
-
-```sh
-sha256sum --ignore-missing -c SHA256SUMS
-# macOS: shasum -a 256 -c SHA256SUMS
-# Windows (PowerShell): Get-FileHash topocheck_*_windows_amd64.zip -Algorithm SHA256
-```
-
-Only trust checksums obtained from the same provenance-attested GitHub release. The binaries perform zero update checks and zero telemetry.
-
 ## Usage
 
 ```text
@@ -72,10 +86,13 @@ topocheck                              full 4-surface preflight
 topocheck env                          zero-Docker env/worktree/code parity
 topocheck mcp                          stdio JSON-RPC 2.0 MCP server
 topocheck hook <harness>               silent-on-healthy SessionStart adapter
-topocheck version                      print binary version
+topocheck version                      print binary version (also --version, -v)
+topocheck --help                       print usage (also -h, help, help <command>)
 ```
 
-Flags (14): `--json`, `--brief` (default on TTY, `NO_COLOR`-aware), `--strict`, `--require-full-coverage`, `--dir`, `-f`/`--file` (repeatable), `--profile` (repeatable), `--env-file`, `--docker-host`, `--no-docker`, `--no-ports`, `--no-code-scan`, `--include-tests`, `--timeout`.
+Every subcommand accepts `--help` (`topocheck env --help`, `topocheck hook --help`, `topocheck mcp --help`, `topocheck version --help`), and `topocheck help <env|hook|mcp|version>` prints the same concise usage to stdout.
+
+Flags (15): `--json`, `--brief` (default on TTY, `NO_COLOR`-aware), `--strict`, `--require-full-coverage`, `--dir`, `-f`/`--file` (repeatable), `--profile` (repeatable), `--env-file`, `--example-file`, `--docker-host`, `--no-docker`, `--no-ports`, `--no-code-scan`, `--include-tests`, `--timeout`.
 
 Common examples:
 

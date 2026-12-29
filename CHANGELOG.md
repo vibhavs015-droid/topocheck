@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `--help` / `-h` / `help` (plus `topocheck help <env|hook|mcp|version>` and per-subcommand `--help`) and `--version` / `-v` aliases, with all usage text printed to stdout and exiting `0`.
+- `resolveVersion()` falls back to `runtime/debug.ReadBuildInfo()` module metadata for `go install` builds while preserving `-ldflags` version overrides.
+
+### Changed
+
+- Aligned install documentation to mark `go install` and GitHub Releases (`SHA256SUMS` + `gh attestation verify`) as live, and Homebrew Cask (`vibhavs015-droid/tap`) and npm (`@topocheck/cli`) as pending publication.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

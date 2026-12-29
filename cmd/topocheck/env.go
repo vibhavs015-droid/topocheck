@@ -139,6 +139,14 @@ func parseCheckArgsTracked(args []string) (checkOptions, bool, error) {
 func runCheck(args []string, envOnly bool) int {
 	opts, err := parseCheckArgs(args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			if envOnly {
+				fmt.Fprint(os.Stdout, envUsage)
+			} else {
+				fmt.Fprint(os.Stdout, topLevelUsage)
+			}
+			return 0
+		}
 		writeSafeErr("topocheck", err)
 		return 2
 	}

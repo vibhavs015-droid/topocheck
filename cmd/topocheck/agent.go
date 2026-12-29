@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -25,6 +26,10 @@ func runHook(args []string) int {
 		writeSafeErr("topocheck", errors.New("usage: topocheck hook <claude|codex|copilot|cursor|portable>"))
 		return 2
 	}
+	if args[0] == "-h" || args[0] == "--help" || args[0] == "-help" {
+		fmt.Fprint(os.Stdout, hookUsage)
+		return 0
+	}
 	harness := args[0]
 	if !isKnownHarness(harness) {
 		writeSafeErr("topocheck", render.ErrUnknownHarness)
@@ -32,6 +37,10 @@ func runHook(args []string) int {
 	}
 	opts, dirSet, err := parseCheckArgsTracked(args[1:])
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(os.Stdout, hookUsage)
+			return 0
+		}
 		writeSafeErr("topocheck", err)
 		return 2
 	}
@@ -80,11 +89,15 @@ func stdinCarriesPayload() bool {
 }
 
 func runMCP(args []string) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "-help") {
+		fmt.Fprint(os.Stdout, mcpUsage)
+		return 0
+	}
 	if len(args) > 0 {
 		writeSafeErr("topocheck", fmt.Errorf("unexpected argument %q", args[0]))
 		return 2
 	}
-	srv := mcp.NewServer(&agentHandler{}, version)
+	srv := mcp.NewServer(&agentHandler{}, resolveVersion())
 	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		writeSafeErr("topocheck", err)
 		return 2
